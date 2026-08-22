@@ -1,11 +1,10 @@
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Debris = game:GetService("Debris")
 
-local RANGE = 20
-local HITBOX_SIZE = Vector3.new(20, 20, 20)
+local RANGE = 10
+local SIZE = Vector3.new(10, 10, 10)
 local DAMAGE = 25
-local DEBUG = true
+local DEBUG_TIME = 1
 
 local remote = ReplicatedStorage:FindFirstChild("AttackEvent")
 
@@ -15,82 +14,66 @@ if not remote then
 	remote.Parent = ReplicatedStorage
 end
 
-local function debugHitbox(cframe)
-	if not DEBUG then
-		return
-	end
+local function showHitbox(cframe)
+	local part = Instance.new("Part")
+	part.Name = "DEBUG_HITBOX"
+	part.Size = SIZE
+	part.CFrame = cframe
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanTouch = false
+	part.CanQuery = false
+	part.Transparency = 0.7
+	part.Color = Color3.fromRGB(255, 0, 0)
+	part.Material = Enum.Material.Neon
+	part.Parent = workspace
 
-	local box = Instance.new("Part")
-	box.Name = "DEBUG_HITBOX"
-	box.Size = HITBOX_SIZE
-	box.CFrame = cframe
-	box.Anchored = true
-	box.CanCollide = false
-	box.CanTouch = false
-	box.CanQuery = false
-	box.Transparency = 0.8
-	box.Color = Color3.fromRGB(255, 0, 0)
-	box.Material = Enum.Material.ForceField
-	box.Parent = workspace
-
-	Debris:AddItem(box, 0.15)
+	Debris:AddItem(part, DEBUG_TIME)
 end
 
 local function attack(player)
 	local character = player.Character
-	if not character then
-		warn("Không tìm thấy Character của " .. player.Name)
-		return
-	end
+	if not character then return end
 
 	local root = character:FindFirstChild("HumanoidRootPart")
-	if not root then
-		warn("Không tìm thấy HumanoidRootPart")
-		return
-	end
+	if not root then return end
 
-	local boxCFrame = root.CFrame * CFrame.new(0, 0, -RANGE / 2)
+	local center = root.Position + root.CFrame.LookVector * (RANGE / 2)
+	local boxCFrame = CFrame.lookAt(center, center + root.CFrame.LookVector)
 
-	debugHitbox(boxCFrame)
+	showHitbox(boxCFrame)
 
-	local parts = workspace:GetPartBoundsInBox(
-		boxCFrame,
-		HITBOX_SIZE
-	)
-
-	local hitCharacters = {}
+	local parts = workspace:GetPartBoundsInBox(boxCFrame, SIZE)
+	local hit = {}
 
 	for _, part in ipairs(parts) do
 		local target = part:FindFirstAncestorOfClass("Model")
 
-		if target and target ~= character and not hitCharacters[target] then
+		if target and target ~= character and not hit[target] then
 			local humanoid = target:FindFirstChildOfClass("Humanoid")
 
 			if humanoid and humanoid.Health > 0 then
-				hitCharacters[target] = true
+				hit[target] = true
 				humanoid:TakeDamage(DAMAGE)
 
 				print(
 					"[HITBOX] " ..
 					player.Name ..
-					" đánh trúng " ..
-					target.Name
+					" → " ..
+					target.Name ..
+					" | Damage: " ..
+					DAMAGE
 				)
 			end
 		end
 	end
 
-	print(
-		"[HITBOX] " ..
-		player.Name ..
-		" đã đánh | Phát hiện " ..
-		tostring(#parts) ..
-		" parts"
-	)
+	print("[HITBOX] Hoạt động | Tầm: " .. RANGE .. " studs")
 end
 
-remote.OnServerEvent:Connect(function(player)
-	attack(player)
-end)
+remote.OnServerEvent:Connect(attack)
 
-print("[HITBOX] Combat server đã hoạt động!")
+print("================================")
+print("[HITBOX] SERVER ĐÃ HOẠT ĐỘNG")
+print("[HITBOX] RANGE = " .. RANGE)
+print("================================")

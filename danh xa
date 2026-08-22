@@ -1,44 +1,46 @@
 local Players = game:GetService("Players")
 
+local RANGE = 20
 local HITBOX_SIZE = Vector3.new(20, 20, 20)
 
-local function setupHitbox(character)
-	local root = character:WaitForChild("HumanoidRootPart", 10)
-	if not root then return end
-
-	local oldHitbox = character:FindFirstChild("CustomHitbox")
-	if oldHitbox then
-		oldHitbox:Destroy()
+local function getTargets(character)
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if not root then
+		return {}
 	end
 
-	local hitbox = Instance.new("Part")
-	hitbox.Name = "CustomHitbox"
-	hitbox.Size = HITBOX_SIZE
-	hitbox.Transparency = 1
-	hitbox.CanCollide = false
-	hitbox.CanTouch = true
-	hitbox.CanQuery = true
-	hitbox.Massless = true
-	hitbox.CastShadow = false
-	hitbox.CFrame = root.CFrame
-	hitbox.Parent = character
+	local boxCFrame = root.CFrame * CFrame.new(0, 0, -RANGE / 2)
 
-	local weld = Instance.new("WeldConstraint")
-	weld.Part0 = root
-	weld.Part1 = hitbox
-	weld.Parent = hitbox
+	local parts = workspace:GetPartBoundsInBox(
+		boxCFrame,
+		HITBOX_SIZE
+	)
+
+	local targets = {}
+	local found = {}
+
+	for _, part in ipairs(parts) do
+		local targetCharacter = part:FindFirstAncestorOfClass("Model")
+		local humanoid = targetCharacter and targetCharacter:FindFirstChildOfClass("Humanoid")
+
+		if humanoid and targetCharacter ~= character and not found[targetCharacter] then
+			found[targetCharacter] = true
+			table.insert(targets, targetCharacter)
+		end
+	end
+
+	return targets
 end
 
-local function setupPlayer(player)
-	player.CharacterAdded:Connect(setupHitbox)
-
-	if player.Character then
-		setupHitbox(player.Character)
+local function attack(character)
+	for _, target in ipairs(getTargets(character)) do
+		print("Trúng:", target.Name)
 	end
 end
 
-Players.PlayerAdded:Connect(setupPlayer)
+Players.PlayerAdded:Connect(function(player)
+	player.CharacterAdded:Connect(function(character)
+		character:SetAttribute("AttackReady", true)
+	end)
+end)
 
-for _, player in ipairs(Players:GetPlayers()) do
-	setupPlayer(player)
-end

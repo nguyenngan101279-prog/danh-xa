@@ -1,35 +1,7 @@
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Debris = game:GetService("Debris")
+local Players = game:GetService("Players")
 
 local RANGE = 10
-local SIZE = Vector3.new(10, 10, 10)
 local DAMAGE = 25
-local DEBUG_TIME = 1
-
-local remote = ReplicatedStorage:FindFirstChild("AttackEvent")
-
-if not remote then
-	remote = Instance.new("RemoteEvent")
-	remote.Name = "AttackEvent"
-	remote.Parent = ReplicatedStorage
-end
-
-local function showHitbox(cframe)
-	local part = Instance.new("Part")
-	part.Name = "DEBUG_HITBOX"
-	part.Size = SIZE
-	part.CFrame = cframe
-	part.Anchored = true
-	part.CanCollide = false
-	part.CanTouch = false
-	part.CanQuery = false
-	part.Transparency = 0.7
-	part.Color = Color3.fromRGB(255, 0, 0)
-	part.Material = Enum.Material.Neon
-	part.Parent = workspace
-
-	Debris:AddItem(part, DEBUG_TIME)
-end
 
 local function attack(player)
 	local character = player.Character
@@ -38,42 +10,42 @@ local function attack(player)
 	local root = character:FindFirstChild("HumanoidRootPart")
 	if not root then return end
 
-	local center = root.Position + root.CFrame.LookVector * (RANGE / 2)
-	local boxCFrame = CFrame.lookAt(center, center + root.CFrame.LookVector)
+	print("[HITBOX] ĐÁNH:", player.Name)
 
-	showHitbox(boxCFrame)
+	for _, targetPlayer in ipairs(Players:GetPlayers()) do
+		if targetPlayer ~= player and targetPlayer.Character then
+			local targetRoot = targetPlayer.Character:FindFirstChild("HumanoidRootPart")
+			local humanoid = targetPlayer.Character:FindFirstChildOfClass("Humanoid")
 
-	local parts = workspace:GetPartBoundsInBox(boxCFrame, SIZE)
-	local hit = {}
+			if targetRoot and humanoid then
+				local distance = (root.Position - targetRoot.Position).Magnitude
 
-	for _, part in ipairs(parts) do
-		local target = part:FindFirstAncestorOfClass("Model")
+				if distance <= RANGE then
+					humanoid:TakeDamage(DAMAGE)
 
-		if target and target ~= character and not hit[target] then
-			local humanoid = target:FindFirstChildOfClass("Humanoid")
-
-			if humanoid and humanoid.Health > 0 then
-				hit[target] = true
-				humanoid:TakeDamage(DAMAGE)
-
-				print(
-					"[HITBOX] " ..
-					player.Name ..
-					" → " ..
-					target.Name ..
-					" | Damage: " ..
-					DAMAGE
-				)
+					print(
+						"[HITBOX] TRÚNG:",
+						targetPlayer.Name,
+						"| Khoảng cách:",
+						math.floor(distance)
+					)
+				end
 			end
 		end
 	end
-
-	print("[HITBOX] Hoạt động | Tầm: " .. RANGE .. " studs")
 end
 
-remote.OnServerEvent:Connect(attack)
+Players.PlayerAdded:Connect(function(player)
+	player.CharacterAdded:Connect(function(character)
+		local tool = Instance.new("Tool")
+		tool.Name = "10 Stud Attack"
+		tool.RequiresHandle = false
+		tool.Parent = player.Backpack
 
-print("================================")
-print("[HITBOX] SERVER ĐÃ HOẠT ĐỘNG")
-print("[HITBOX] RANGE = " .. RANGE)
-print("================================")
+		tool.Activated:Connect(function()
+			attack(player)
+		end)
+	end)
+end)
+
+print("[HITBOX] SERVER ĐÃ CHẠY")

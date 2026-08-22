@@ -1,0 +1,23 @@
+local RANGE = 20
+local SIZE = Vector3.new(20, 20, 20)
+
+local function createHitbox(character)
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if not root then return end
+
+	local hitbox = Instance.new("Part")
+	hitbox.Name = "AttackHitbox"
+	hitbox.Size = SIZE
+	hitbox.CFrame = root.CFrame * CFrame.new(0, 0, -RANGE / 2)
+	hitbox.Transparency = 1
+	hitbox.CanCollide = false
+	hitbox.CanQuery = true
+	hitbox.CanTouch = true
+	hitbox.Anchored = true
+	hitbox.Parent = workspace
+
+	game:GetService("Debris"):AddItem(hitbox, 0.1)
+
+	return hitbox
+end
+

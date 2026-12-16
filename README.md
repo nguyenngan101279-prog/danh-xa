@@ -1,180 +1,191 @@
+-- VUX Aim Skill + FOV Circle (No Camera Lock)
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
-local Workspace = game:GetService("Workspace")
+local UserInputService = game:GetService("UserInputService")
 
 local LocalPlayer = Players.LocalPlayer
-local Camera = Workspace.CurrentCamera
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+local Camera = workspace.CurrentCamera
 
--- Cấu hình hệ thống Lock-on
+-- Cấu hình
 local Config = {
 	Enabled = false,
-	FOVRadius = 150, -- Bán kính vòng tròn định vị (pixel)
-	Smoothness = 0.2, -- Độ mượt khi xoay camera (0.1 -> 1)
-	MaxDistance = 200 -- Khoảng cách tối đa (studs)
+	ShowFOV = true,
+	FOVRadius = 150, -- Bán kính vòng tròn aim (pixel)
+	MaxDistance = 300,
+	SmoothTurn = false,
+	TurnSpeed = 30,
+	TeamCheck = true,
 }
 
--- 1. KHỞI TẠO GIAO DIỆN (UI - VUX)
+-- Tạo ScreenGui
 local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = "VUX_LockOn_UI"
+ScreenGui.Name = "VUX_UI"
 ScreenGui.ResetOnSpawn = false
 ScreenGui.IgnoreGuiInset = true
-ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
-
--- Khung điều khiển chính
-local MainFrame = Instance.new("Frame")
-MainFrame.Name = "MainFrame"
-MainFrame.Size = UDim2.new(0, 180, 0, 85)
-MainFrame.Position = UDim2.new(0, 20, 0.5, -42)
-MainFrame.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
-MainFrame.BorderSizePixel = 0
-MainFrame.Parent = ScreenGui
-
-local UICorner = Instance.new("UICorner")
-UICorner.CornerRadius = UDim.new(0, 8)
-UICorner.Parent = MainFrame
-
--- Tiêu đề VUX
-local TitleLabel = Instance.new("TextLabel")
-TitleLabel.Size = UDim2.new(1, 0, 0, 35)
-TitleLabel.BackgroundTransparency = 1
-TitleLabel.Text = "VUX SYSTEM"
-TitleLabel.TextColor3 = Color3.fromRGB(0, 255, 170)
-TitleLabel.Font = Enum.Font.GothamBold
-TitleLabel.TextSize = 16
-TitleLabel.Parent = MainFrame
-
--- Nút Bật/Tắt
-local ToggleButton = Instance.new("TextButton")
-ToggleButton.Size = UDim2.new(0.85, 0, 0, 35)
-ToggleButton.Position = UDim2.new(0.075, 0, 0, 40)
-ToggleButton.BackgroundColor3 = Color3.fromRGB(200, 60, 60)
-ToggleButton.Text = "Lock-on: TẮT"
-ToggleButton.TextColor3 = Color3.fromRGB(255, 255, 255)
-ToggleButton.Font = Enum.Font.GothamSemibold
-ToggleButton.TextSize = 14
-ToggleButton.Parent = MainFrame
-
-local BtnCorner = Instance.new("UICorner")
-BtnCorner.CornerRadius = UDim.new(0, 6)
-BtnCorner.Parent = ToggleButton
+ScreenGui.Parent = PlayerGui
 
 -- Vòng tròn FOV ở giữa màn hình
-local FOVCircle = Instance.new("Frame")
-FOVCircle.Name = "FOVCircle"
-FOVCircle.Size = UDim2.new(0, Config.FOVRadius * 2, 0, Config.FOVRadius * 2)
-FOVCircle.AnchorPoint = Vector2.new(0.5, 0.5)
-FOVCircle.Position = UDim2.new(0.5, 0, 0.5, 0)
-FOVCircle.BackgroundTransparency = 1
-FOVCircle.Visible = false
-FOVCircle.Parent = ScreenGui
+local FOVFrame = Instance.new("Frame")
+FOVFrame.Name = "FOVCircle"
+FOVFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+FOVFrame.Position = UDim2.new(0.5, 0, 0.5, 0)
+FOVFrame.Size = UDim2.new(0, Config.FOVRadius * 2, 0, Config.FOVRadius * 2)
+FOVFrame.BackgroundTransparency = 1
+FOVFrame.Visible = Config.ShowFOV
+FOVFrame.Parent = ScreenGui
 
-local CircleCorner = Instance.new("UICorner")
-CircleCorner.CornerRadius = UDim.new(1, 0)
-CircleCorner.Parent = FOVCircle
+local FOVCorner = Instance.new("UICorner")
+FOVCorner.CornerRadius = UDim.new(1, 0)
+FOVCorner.Parent = FOVFrame
 
-local CircleStroke = Instance.new("UIStroke")
-CircleStroke.Color = Color3.fromRGB(0, 255, 170)
-CircleStroke.Thickness = 1.5
-CircleStroke.Parent = FOVCircle
+local FOVStroke = Instance.new("UIStroke")
+FOVStroke.Color = Color3.fromRGB(0, 220, 255)
+FOVStroke.Thickness = 1.5
+FOVStroke.Transparency = 0.2
+FOVStroke.Parent = FOVFrame
 
--- Đường chỉ mục tiêu (Tracer Line)
-local TargetLine = Instance.new("Frame")
-TargetLine.Name = "TargetLine"
-TargetLine.AnchorPoint = Vector2.new(0.5, 0.5)
-TargetLine.BackgroundColor3 = Color3.fromRGB(255, 220, 0)
-TargetLine.BorderSizePixel = 0
-TargetLine.Visible = false
-TargetLine.Parent = ScreenGui
+-- Bảng điều khiển VUX
+local MainFrame = Instance.new("Frame")
+MainFrame.Name = "VUXMain"
+MainFrame.Size = UDim2.new(0, 185, 0, 114)
+MainFrame.Position = UDim2.new(1, -200, 0.16, 0)
+MainFrame.BackgroundColor3 = Color3.fromRGB(20, 22, 28)
+MainFrame.BorderSizePixel = 0
+MainFrame.Active = true
+MainFrame.Draggable = true
+MainFrame.Parent = ScreenGui
 
--- Nhãn hiển thị tên mục tiêu đang khóa
-local TargetNameLabel = Instance.new("TextLabel")
-TargetNameLabel.Size = UDim2.new(0, 200, 0, 20)
-TargetNameLabel.AnchorPoint = Vector2.new(0.5, 1)
-TargetNameLabel.BackgroundTransparency = 1
-TargetNameLabel.TextColor3 = Color3.fromRGB(255, 220, 0)
-TargetNameLabel.Font = Enum.Font.GothamBold
-TargetNameLabel.TextSize = 13
-TargetNameLabel.Visible = false
-TargetNameLabel.Parent = ScreenGui
+local MainCorner = Instance.new("UICorner")
+MainCorner.CornerRadius = UDim.new(0, 8)
+MainCorner.Parent = MainFrame
 
--- 2. XỬ LÝ SỰ KIỆN NÚT BẤM
-ToggleButton.MouseButton1Click:Connect(function()
-	Config.Enabled = not Config.Enabled
-	FOVCircle.Visible = Config.Enabled
-	
+local MainStroke = Instance.new("UIStroke")
+MainStroke.Color = Color3.fromRGB(0, 220, 255)
+MainStroke.Thickness = 1
+MainStroke.Transparency = 0.6
+MainStroke.Parent = MainFrame
+
+-- Tiêu đề VUX + nút thu gọn
+local TitleLabel = Instance.new("TextLabel")
+TitleLabel.Name = "Title"
+TitleLabel.Size = UDim2.new(1, -40, 0, 26)
+TitleLabel.Position = UDim2.new(0, 10, 0, 4)
+TitleLabel.BackgroundTransparency = 1
+TitleLabel.Text = "VUX"
+TitleLabel.TextColor3 = Color3.fromRGB(0, 220, 255)
+TitleLabel.Font = Enum.Font.GothamBold
+TitleLabel.TextSize = 15
+TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
+TitleLabel.Parent = MainFrame
+
+local MinimizeBtn = Instance.new("TextButton")
+MinimizeBtn.Name = "MinimizeBtn"
+MinimizeBtn.Size = UDim2.new(0, 24, 0, 22)
+MinimizeBtn.Position = UDim2.new(1, -30, 0, 6)
+MinimizeBtn.BackgroundColor3 = Color3.fromRGB(35, 39, 48)
+MinimizeBtn.Text = "-"
+MinimizeBtn.TextColor3 = Color3.fromRGB(230, 230, 230)
+MinimizeBtn.Font = Enum.Font.GothamBold
+MinimizeBtn.TextSize = 14
+MinimizeBtn.Parent = MainFrame
+
+local MinCorner = Instance.new("UICorner")
+MinCorner.CornerRadius = UDim.new(0, 5)
+MinCorner.Parent = MinimizeBtn
+
+-- Nút 1: Bật/Tắt Aim Skill
+local AimToggleBtn = Instance.new("TextButton")
+AimToggleBtn.Name = "AimToggleBtn"
+AimToggleBtn.Size = UDim2.new(1, -16, 0, 32)
+AimToggleBtn.Position = UDim2.new(0, 8, 0, 36)
+AimToggleBtn.BackgroundColor3 = Color3.fromRGB(45, 50, 62)
+AimToggleBtn.Text = "Aim Skill: OFF"
+AimToggleBtn.TextColor3 = Color3.fromRGB(245, 245, 245)
+AimToggleBtn.Font = Enum.Font.GothamSemibold
+AimToggleBtn.TextSize = 13
+AimToggleBtn.Parent = MainFrame
+
+local AimCorner = Instance.new("UICorner")
+AimCorner.CornerRadius = UDim.new(0, 6)
+AimCorner.Parent = AimToggleBtn
+
+-- Nút 2: Bật/Tắt Vòng Tròn FOV
+local FOVToggleBtn = Instance.new("TextButton")
+FOVToggleBtn.Name = "FOVToggleBtn"
+FOVToggleBtn.Size = UDim2.new(1, -16, 0, 32)
+FOVToggleBtn.Position = UDim2.new(0, 8, 0, 74)
+FOVToggleBtn.BackgroundColor3 = Color3.fromRGB(0, 135, 175)
+FOVToggleBtn.Text = "Vong FOV: ON"
+FOVToggleBtn.TextColor3 = Color3.fromRGB(245, 245, 245)
+FOVToggleBtn.Font = Enum.Font.GothamSemibold
+FOVToggleBtn.TextSize = 13
+FOVToggleBtn.Parent = MainFrame
+
+local FOVBtnCorner = Instance.new("UICorner")
+FOVBtnCorner.CornerRadius = UDim.new(0, 6)
+FOVBtnCorner.Parent = FOVToggleBtn
+
+-- Cập nhật giao diện các nút
+local function updateUI()
 	if Config.Enabled then
-		ToggleButton.Text = "Lock-on: BẬT"
-		ToggleButton.BackgroundColor3 = Color3.fromRGB(45, 180, 100)
+		AimToggleBtn.Text = "Aim Skill: ON"
+		AimToggleBtn.BackgroundColor3 = Color3.fromRGB(0, 155, 110)
 	else
-		ToggleButton.Text = "Lock-on: TẮT"
-		ToggleButton.BackgroundColor3 = Color3.fromRGB(200, 60, 60)
-		TargetLine.Visible = false
-		TargetNameLabel.Visible = false
-	end
-end)
-
--- 3. HÀM TÌM MỤC TIÊU NPC / DUMMY TRONG VÒNG TRÒN
-local function GetClosestTarget()
-	local closestTarget = nil
-	local shortestScreenDist = Config.FOVRadius
-	local screenCenter = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
-
-	for _, obj in ipairs(Workspace:GetChildren()) do
-		-- Chỉ tìm các Model có Humanoid và không phải nhân vật của chính bạn
-		if obj:IsA("Model") and obj ~= LocalPlayer.Character then
-			local humanoid = obj:FindFirstChildOfClass("Humanoid")
-			local head = obj:FindFirstChild("Head")
-			
-			if humanoid and humanoid.Health > 0 and head then
-				local worldDist = (head.Position - Camera.CFrame.Position).Magnitude
-				if worldDist <= Config.MaxDistance then
-					local screenPos, onScreen = Camera:WorldToViewportPoint(head.Position)
-					if onScreen then
-						local screenDist = (Vector2.new(screenPos.X, screenPos.Y) - screenCenter).Magnitude
-						if screenDist < shortestScreenDist then
-							shortestScreenDist = screenDist
-							closestTarget = head
-						end
-					end
-				end
-			end
-		end
+		AimToggleBtn.Text = "Aim Skill: OFF"
+		AimToggleBtn.BackgroundColor3 = Color3.fromRGB(45, 50, 62)
 	end
 
-	return closestTarget
+	if Config.ShowFOV then
+		FOVToggleBtn.Text = "Vong FOV: ON"
+		FOVToggleBtn.BackgroundColor3 = Color3.fromRGB(0, 135, 175)
+		FOVFrame.Visible = true
+	else
+		FOVToggleBtn.Text = "Vong FOV: OFF"
+		FOVToggleBtn.BackgroundColor3 = Color3.fromRGB(45, 50, 62)
+		FOVFrame.Visible = false
+	end
 end
 
--- 4. VÒNG LẶP CẬP NHẬT CAMERA VÀ ĐƯỜNG CHỈ MỤC TIÊU
-RunService.RenderStepped:Connect(function()
-	if not Config.Enabled then return end
+AimToggleBtn.MouseButton1Click:Connect(function()
+	Config.Enabled = not Config.Enabled
+	updateUI()
+end)
 
-	local targetHead = GetClosestTarget()
-	
-	if targetHead then
-		local screenPos, onScreen = Camera:WorldToViewportPoint(targetHead.Position)
-		local screenCenter = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
-		local targetVec = Vector2.new(screenPos.X, screenPos.Y)
+FOVToggleBtn.MouseButton1Click:Connect(function()
+	Config.ShowFOV = not Config.ShowFOV
+	updateUI()
+end)
 
-		-- Vẽ đường nối từ tâm vòng tròn đến đầu mục tiêu
-		local distance = (targetVec - screenCenter).Magnitude
-		local midPoint = (screenCenter + targetVec) / 2
-		local angle = math.atan2(targetVec.Y - screenCenter.Y, targetVec.X - screenCenter.X)
-
-		TargetLine.Size = UDim2.new(0, distance, 0, 2)
-		TargetLine.Position = UDim2.new(0, midPoint.X, 0, midPoint.Y)
-		TargetLine.Rotation = math.deg(angle)
-		TargetLine.Visible = true
-
-		-- Hiển thị tên mục tiêu phía trên đầu
-		TargetNameLabel.Text = "Mục tiêu: " .. targetHead.Parent.Name
-		TargetNameLabel.Position = UDim2.new(0, targetVec.X, 0, targetVec.Y - 15)
-		TargetNameLabel.Visible = true
-
-		-- Xoay nhẹ Camera hướng về mục tiêu
-		local targetCFrame = CFrame.new(Camera.CFrame.Position, targetHead.Position)
-		Camera.CFrame = Camera.CFrame:Lerp(targetCFrame, Config.Smoothness)
+local isMinimized = false
+MinimizeBtn.MouseButton1Click:Connect(function()
+	isMinimized = not isMinimized
+	AimToggleBtn.Visible = not isMinimized
+	FOVToggleBtn.Visible = not isMinimized
+	if isMinimized then
+		MinimizeBtn.Text = "+"
+		MainFrame.Size = UDim2.new(0, 185, 0, 34)
 	else
-		TargetLine.Visible = false
-		TargetNameLabel.Visible = false
+		MinimizeBtn.Text = "-"
+		MainFrame.Size = UDim2.new(0, 185, 0, 114)
 	end
 end)
+
+-- Tìm người chơi gần tâm vòng tròn FOV nhất (trong bán kính FOVRadius)
+local function getClosestTargetInFOV()
+	local char = LocalPlayer.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not root then return nil end
+
+	local cam = workspace.CurrentCamera
+	if not cam then return nil end
+
+	local viewportSize = cam.ViewportSize
+	local screenCenter = Vector2.new(viewportSize.X / 2, viewportSize.Y / 2)
+
+	local bestTarget = nil
+	local shortestScreenDist = Config.FOVRadius
+
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= LocalPlayer then
+			if Config.TeamCheck and LocalPlayer.Team
